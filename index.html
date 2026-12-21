@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model-Based Normal-Force Control for Robotic Potato Peeling · MEC799</title>
+<meta name="description" content="Identification and model-based normal-force control of a UR5e with an ATI sensor for robotic potato peeling. MEC799 Robot Control term project, Korea University.">
+<meta property="og:title" content="Model-Based Normal-Force Control for Robotic Potato Peeling">
+<meta property="og:description" content="Identify the delay-dominated force plant, design six controllers, gate them in simulation, and peel whole potatoes on a UR5e.">
+<meta property="og:image" content="media/C5.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="topnav">
+  <a class="brand" href="#top">MEC799 · Force Control</a>
+  <div class="navlinks">
+    <a href="#videos">Videos</a><a href="#method">Method</a><a href="#results">Results</a>
+    <a href="#lessons">Lessons</a><a href="#paper">Paper</a><a href="#code">Code</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <div class="hero-text">
+      <p class="eyebrow">MEC799 Robot Control · Term Project · Fall 2026</p>
+      <h1>Identification and Model-Based <span class="hl">Normal-Force Control</span> for Robotic Potato Peeling</h1>
+      <p class="author">Woong Jeong</p>
+      <p class="affil">Department of Electrical and Computer Engineering, Korea University</p>
+      <div class="cta">
+        <a class="btn primary" href="report.pdf"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z M14 2v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Paper</a>
+        <a class="btn" href="https://github.com/Woong-Jeong/2026-Robot-Control"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>Code</a>
+        <a class="btn" href="#videos"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Videos</a>
+      </div>
+    </div>
+    <figure class="teaser">
+      <video autoplay muted loop playsinline poster="media/C5.jpg"><source src="media/teaser.mp4" type="video/mp4"></video>
+      <figcaption><span class="badge" style="--c:#2ca02c">C5</span> LQG + time-delay DOB peeling a whole potato <span class="speed">4× speed</span></figcaption>
+    </figure>
+  </div>
+  <div class="stats">
+    <div><b>16 ms</b><span>identified input delay</span></div>
+    <div><b>66.4 %</b><span>validation fit</span></div>
+    <div><b>6</b><span>controllers, one LTI format</span></div>
+    <div><b>294</b><span>simulation-gate runs</span></div>
+    <div><b>37</b><span>robot cuts at 15 N</span></div>
+    <div><b class="good">−22 %</b><span>force RMSE vs baseline</span></div>
+  </div>
+</header>
+
+<main>
+
+<section id="overview" class="narrow">
+  <h2>Overview</h2>
+  <p class="lead">A peeler blade on a UR5e has to press on an irregular, viscoelastic potato with a regulated normal
+  force. The robot takes position commands only, so the force loop is closed around the position servo through an
+  ATI Axia80 sensor. A hand-tuned admittance controller kept contact but oscillated at about 4.9&nbsp;Hz, and no plant
+  model explained why.</p>
+  <p>I identified the force plant from open-loop experiments, designed five model-based controllers on the
+  delay-augmented state-space model, tuned every knob on the margins of the <em>measured</em> plant frequency
+  response, passed every session through a simulation gate, and compared the controllers on the robot while peeling
+  whole potatoes along a planned path.</p>
+  <ol class="pipeline">
+    <li><i>1</i><b>Identify</b><span>PRBS and steps; delay, order selection, residual tests</span></li>
+    <li><i>2</i><b>Model</b><span>delay-augmented state space; stability, controllability, observability</span></li>
+    <li><i>3</i><b>Design</b><span>C0–C5 in one exported LTI format, tuned on the measured response</span></li>
+    <li><i>4</i><b>Gate</b><span>linear and MuJoCo plants over the stiffness and delay range</span></li>
+    <li><i>5</i><b>Robot</b><span>whole-potato path peeling, 15&nbsp;N at 15&nbsp;mm/s</span></li>
+  </ol>
+</section>
+
+<section id="videos">
+  <div class="narrow">
+    <h2>Robot experiments</h2>
+    <p>The blade follows a planned path over the top half of the potato. Each cut is lowered with a force guard,
+    run at constant speed under the selected controller, and lifted. Pick a controller: the force trace under the
+    video follows the playback, and clicking the trace jumps the video to that moment.</p>
+  </div>
+
+  <div class="player" id="player">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="stage">
+      <div class="screen">
+        <video id="mainvid" controls muted playsinline preload="metadata"></video>
+        <div class="readout">
+          <span id="ro-time">0.0 s</span>
+          <span id="ro-force">– N</span>
+          <span id="ro-state" class="state">–</span>
+        </div>
+      </div>
+      <aside class="desc" id="desc"></aside>
+    </div>
+    <div class="trace">
+      <canvas id="trace" height="170"></canvas>
+      <div class="legend">
+        <span><i class="sw line"></i>measured force</span><span><i class="sw dash"></i>15&nbsp;N target</span>
+        <span><i class="sw band"></i>constant-speed part of a cut</span>
+        <span class="muted">Played at 2× speed; times are real seconds. Video and force log aligned by their recording clocks (about ±0.5&nbsp;s).</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="narrow sub">
+    <h3>All five runs</h3>
+    <p>Each controller peeled a different potato (#8–#10), one complete run each (2× speed).
+    <button class="btn small" id="playall"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Play all together</button></p>
+  </div>
+  <div class="wall" id="wall"></div>
+</section>
+
+<section id="method">
+  <div class="narrow">
+    <h2>Controllers</h2>
+    <p>All controllers are discrete LTI maps from (reference, measured force, applied input, saturation mismatch) to
+    the position offset, with integral action and back-calculation anti-windup. The real-time node runs only this
+    one form; the robot and the simulators execute the same code.</p>
+  </div>
+  <div class="cards ctrl">
+    <div class="card" style="--c:#1f77b4"><span class="badge">C0</span><h4>Baseline admittance</h4><p>Hand-tuned M = 6&nbsp;kg, D = 1000&nbsp;N·s/m. No model of the delay.</p></div>
+    <div class="card" style="--c:#8c8c8c"><span class="badge">C1</span><h4>Pole placement + predictor</h4><p>Finite-spectrum assignment with the true state. Simulation benchmark only.</p></div>
+    <div class="card" style="--c:#14a085"><span class="badge">C2</span><h4>… + current observer</h4><p>Pole pair at 2&nbsp;Hz (ζ 0.8), observer at 10&nbsp;Hz; the gain on past inputs acts as a Smith-like predictor.</p></div>
+    <div class="card" style="--c:#e69f00"><span class="badge">C3</span><h4>LQR</h4><p>DARE with Bryson weights, Luenberger observer at 6&nbsp;Hz, weak integral weight to meet the margins.</p></div>
+    <div class="card" style="--c:#e377c2"><span class="badge">C4</span><h4>LQG</h4><p>LQR gain with a steady-state Kalman filter; σ<sub>w</sub> = 3×10⁻⁶&nbsp;m chosen by the vector margin.</p></div>
+    <div class="card" style="--c:#2ca02c"><span class="badge">C5</span><h4>LQG + time-delay DOB</h4><p>C4 plus a disturbance observer with a 1&nbsp;Hz Q-filter; from 4&nbsp;Hz on the delay makes the loop unstable.</p></div>
+  </div>
+
+  <div class="narrow sub"><h3>Identification and design</h3></div>
+  <div class="gallery">
+    <figure><img src="fig/sysid_bode_contact.png" alt="Measured and model frequency response of the contact plant" loading="lazy">
+      <figcaption><b>Contact plant.</b> Measured frequency response and the identified model: second order with one zero, a relaxation lead–lag and a 16&nbsp;ms delay.</figcaption></figure>
+    <figure><img src="fig/sysid_compare_id2_prbs.png" alt="Model output compared with a held-out PRBS run" loading="lazy">
+      <figcaption><b>Validation.</b> Model output against a held-out PRBS run.</figcaption></figure>
+    <figure><img src="fig/sysid_peel_bode_static_sliding.png" alt="Frequency response held versus sliding" loading="lazy">
+      <figcaption><b>Held vs sliding.</b> The plant identified while the blade slides at 10&nbsp;mm/s.</figcaption></figure>
+    <figure><img src="fig/design_dob_sweep.png" alt="Disturbance observer bandwidth sweep" loading="lazy">
+      <figcaption><b>DOB bandwidth.</b> Low-frequency rejection is paid for at higher frequency; the delay bounds the Q-filter.</figcaption></figure>
+  </div>
+</section>
+
+<section id="results">
+  <div class="narrow">
+    <h2>Results</h2>
+    <p>Force error over the constant-speed part of every cut (target 15&nbsp;N), one complete run per controller.</p>
+  </div>
+  <div class="bars" id="bars"></div>
+  <div class="narrow">
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Controller</th><th>Potato</th><th>Cuts</th><th>RMSE [N]</th><th>Mean error [N]</th><th>σ<sub>f</sub> [N]</th><th>|e| ≤ 1 N</th><th>vs C0</th></tr></thead>
+    <tbody>
+      <tr><td><span class="dot" style="--c:#1f77b4"></span>C0 Baseline admittance</td><td>10</td><td>7</td><td>1.87</td><td>−0.37</td><td>1.83</td><td>45 %</td><td>–</td></tr>
+      <tr><td><span class="dot" style="--c:#14a085"></span>C2 Pole placement + observer</td><td>8</td><td>7</td><td>1.47</td><td>+0.02</td><td>1.47</td><td>54 %</td><td class="good">−21 %</td></tr>
+      <tr><td><span class="dot" style="--c:#e69f00"></span>C3 LQR</td><td>8</td><td>7</td><td>2.15</td><td>+0.51</td><td>2.09</td><td>55 %</td><td class="bad">+15 %</td></tr>
+      <tr><td><span class="dot" style="--c:#e377c2"></span>C4 LQG</td><td>9</td><td>8</td><td>1.53</td><td>−0.07</td><td>1.52</td><td>54 %</td><td class="good">−18 %</td></tr>
+      <tr class="best"><td><span class="dot" style="--c:#2ca02c"></span>C5 LQG + DOB</td><td>9</td><td>8</td><td>1.46</td><td>−0.04</td><td>1.46</td><td>51 %</td><td class="good">−22 %</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">Mean error = mean(r − f). C2, C4 and C5 kept the mean force within ±0.1&nbsp;N of the target. C3,
+  with the weakest integral action, lost force in three cuts. With one run per controller on different potatoes,
+  the ranking among C2, C4 and C5 still has to be confirmed by paired, repeated runs.</p>
+  </div>
+  <figure class="wide"><img src="fig/path_path_force.png" alt="Normal force over each whole-potato run, one panel per controller" loading="lazy">
+    <figcaption>Normal force in whole-potato path peeling. Shaded: constant-speed part of each cut; grey: travel; dashed: 15&nbsp;N target.</figcaption></figure>
+  <figure class="mid"><img src="fig/path_path_rmse.png" alt="Per-cut RMSE and mean error per controller" loading="lazy">
+    <figcaption>Per-cut force RMSE (left) and mean error (right); dots: single cuts.</figcaption></figure>
+</section>
+
+<section id="lessons">
+  <div class="narrow">
+    <h2>What I learned</h2>
+    <p>The methods of the course, applied from start to end to a real contact plant.</p>
+  </div>
+  <div class="cards lessons">
+    <div class="card"><h4>Identify before tuning</h4><p>The identified delay and model explain the 4.9&nbsp;Hz oscillation I had only seen in closed-loop logs. A delay that is not modelled shows up as oscillation.</p></div>
+    <div class="card"><h4>The delay sets the bandwidth</h4><p>With the delay written as states, controllability, observability and predictor-based pole placement became one framework, and the delay, not the contact stiffness, limited the bandwidth, the DOB included.</p></div>
+    <div class="card"><h4>Optimal on the model ≠ robust on the robot</h4><p>The Kalman covariance from the identification residual was fragile to delay error, and on a contact with an unknown offset integral action mattered more than the cost function.</p></div>
+    <div class="card"><h4>Check margins on the measured response</h4><p>Controllers tuned on the model alone oscillated at 1.3–1.6&nbsp;Hz on the robot with measured phase margins down to 34°. Tuned on the measured response: 64–73°.</p></div>
+    <div class="card accent"><h4>For my research</h4><p>The peeling controller is now designed from a model instead of by trial; perception error showed up as a force disturbance (skin up to 11&nbsp;mm above the mesh); and the identify → model → design → gate → robot procedure carries over to contact-rich manipulation such as cutting, polishing and deburring.</p></div>
+  </div>
+</section>
+
+<section id="paper">
+  <div class="narrow">
+    <h2>Paper</h2>
+    <p>The full report (12 pages, IEEE conference format): identification, modelling, controller design, the
+    simulation gate, robot results, discussion and lessons learned.</p>
+    <div class="cta left">
+      <a class="btn primary" href="report.pdf"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download PDF</a>
+      <button class="btn" id="readpdf">Read here</button>
+    </div>
+  </div>
+  <div class="pages" id="pages"></div>
+  <div class="pdfview" id="pdfview" hidden><iframe title="Report" src="about:blank"></iframe></div>
+</section>
+
+<section id="code">
+  <div class="narrow">
+    <h2>Code</h2>
+    <p>The repository holds the reusable core: identification, state-space analysis, controller design, the
+    simulation gate and the analysis, with the identified model and the session files that ran on the robot.
+    Everything below runs without a robot.</p>
+  </div>
+  <div class="codegrid">
+    <div class="codebox">
+      <div class="codehead"><span>Quick start</span><button class="copy" data-copy="qs">Copy</button></div>
+<pre id="qs"><code>git clone https://github.com/Woong-Jeong/2026-Robot-Control.git
+cd 2026-Robot-Control
+make venv                        # Python ≥ 3.10
+make test                        # unit tests
+make sim S=control/peel_e7__C5   # one session on the identified plant
+make design                      # C0–C5 + simulation gate
+make sim-pipeline                # whole pipeline on MuJoCo</code></pre>
+    </div>
+    <div class="codebox">
+      <div class="codehead"><span>Layout</span></div>
+<pre><code><b>mec799/sysid/</b>     delay, G(s)e<sup>−sτ</sup> fit, FRF, order, residuals
+<b>mec799/design/</b>    state space, C0–C5, FRF tuning, gate
+<b>mec799/sim/</b>       identified, linear and MuJoCo plants
+<b>mec799/analysis/</b>  force metrics, hunting, plots
+<b>mec799/core.py</b>    session state machine, LTI runtime
+<b>sessions/</b>         identification and control sessions
+<b>models/</b>           identified models</code></pre>
+    </div>
+  </div>
+  <div class="narrow">
+    <a class="btn" href="https://github.com/Woong-Jeong/2026-Robot-Control"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>View on GitHub</a>
+    <p class="note">Not included: robot logs, the ROS&nbsp;2 real-time node, the web GUI, perception, MESH generation
+    and path planning.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Woong Jeong · Korea University · MEC799 Robot Control, Fall 2026</p>
+</footer>
+
+<script src="data/runs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
