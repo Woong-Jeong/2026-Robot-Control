@@ -1,0 +1,17 @@
+[project]
+name = "mec799"
+version = "1.0.0"
+description = "MEC799 term project: identification and model-based normal-force control of a UR5e + ATI on potatoes"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "matplotlib", "pandas", "pyyaml", "mujoco>=3.3", "control>=0.10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mec799*"]
